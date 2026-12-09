@@ -183,7 +183,7 @@ footer{padding:26px 0;text-align:center;color:var(--muted);font-size:15px}
     <div class="wrap">
       <h2>الامتحانات</h2>
       <p class="lead">ادخل على الامتحان، وتظهر لك درجتك فور التسليم.</p>
-      <ul class="exams" id="examList"></ul>
+      <div id="examBox"></div>
     </div>
   </section>
 
@@ -213,9 +213,7 @@ const CONFIG = {
   about: "طالب في كلية الهندسة بأكاديمية الشروق، وبدرّس الفيزياء بالإنجليزية لطلاب الصف الأول والثاني والثالث الثانوي من حوالي 4 سنين. بشرح الفكرة من أساسها وبعدين نطبق عليها بالمسائل، عشان الطالب يفهم مش يحفظ.",
   registerForm: "https://docs.google.com/forms/d/e/1FAIpQLSd_BxOy8LgUjRJvhCtMX1_OorQhHoyjlMZcNpbUi6eF4nbxvQ/viewform",
 };
-const EXAMS = [
-  { title: "امتحان تجريبي - فيزياء", url: "" }
-];
+
 /* ====================================== */
 
 const $ = id => document.getElementById(id);
@@ -317,25 +315,48 @@ accessForm.addEventListener("submit", async event => {
   }
 });
 
-/* exams */
-const list = $("examList");
-const exams = EXAMS.filter(exam => typeof exam.url === "string" && exam.url.trim());
-if (!exams.length) {
-  const empty = document.createElement("div");
-  empty.className = "empty";
-  empty.textContent = "لا توجد امتحانات متاحة حالياً.";
-  list.replaceWith(empty);
-}
-exams.forEach(e => {
-  const li = document.createElement("li");
-  const s = document.createElement("strong");
-  s.textContent = e.title;
-  const a = document.createElement("a");
-  a.className = "btn"; a.textContent = "ابدأ الامتحان";
-  a.href = e.url; a.target = "_blank"; a.rel = "noopener";
-  li.append(s, a);
-  list.appendChild(li);
-});
+/* exams: من Google Sheet */
+(function () {
+  const EXAMS_SHEET = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSsMbmGwtn5gB-lVS3GGfVz_OI7RNRsGmwkk6h7DwvaaKMdWeKfoIQX45kNjzwW_q2NbU2yFaXvrWPE/pub?gid=1122927521&single=true&output=csv";
+  const box = document.getElementById("examBox");
+  const note = t => { box.innerHTML = ""; const d = document.createElement("div"); d.className = "empty"; d.textContent = t; box.appendChild(d); };
+
+  function parseCSV(t) {
+    const rows = []; let r = [], c = "", q = false;
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (q) { if (ch === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ",") { r.push(c); c = ""; }
+      else if (ch === "\n" || ch === "\r") { if (ch === "\r" && t[i + 1] === "\n") i++; r.push(c); rows.push(r); r = []; c = ""; }
+      else c += ch;
+    }
+    r.push(c); rows.push(r); return rows;
+  }
+
+  async function loadExams() {
+    try {
+      const res = await fetch(EXAMS_SHEET, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const t = await res.text();
+      const items = parseCSV(t).slice(1)
+        .map(r => ({ title: (r[0] || "").trim(), url: (r[1] || "").trim() }))
+        .filter(e => e.title && /^https?:\/\//.test(e.url));
+      if (!items.length) return note("لا توجد امتحانات حالياً.");
+      box.innerHTML = "";
+      const ul = document.createElement("ul"); ul.className = "exams";
+      items.forEach(e => {
+        const li = document.createElement("li");
+        const s = document.createElement("strong"); s.textContent = e.title;
+        const a = document.createElement("a"); a.className = "btn"; a.textContent = "ابدأ الامتحان";
+        a.href = e.url; a.target = "_blank"; a.rel = "noopener";
+        li.append(s, a); ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    } catch (err) { console.error("exams:", err); note("تعذر تحميل الامتحانات، حاول مرة أخرى."); }
+  }
+  loadExams();
+})();
 </script>
 </body>
 </html>
